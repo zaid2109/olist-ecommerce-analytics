@@ -5,6 +5,13 @@ the measures from `dax_measures.md`, then build each page below. Save the report
 and put screenshots of each page in `powerbi/screenshots/` (suggested names: `01_executive_summary.png` to
 `05_delivery_reviews.png`).
 
+## Build status
+
+`olist_dashboard.pbix` implements the model (section 1) and a first version of all five pages. Not yet built or
+different from this spec: the state map (map visuals are disabled in the Power BI security settings, so a bar chart is
+used), slicers other than year on page 1, the cohort-matrix colour scale, the seller scatter plot, the freight-versus-revenue
+table, alt text and the custom theme. Insight titles are the page names. Screenshots of each page are in `screenshots/`.
+
 ## 1. Load and model
 
 1. **Get data > Text/CSV**, import the seven CSVs, and rename the tables as listed in `dax_measures.md`.

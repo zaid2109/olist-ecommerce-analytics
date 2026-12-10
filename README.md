@@ -96,16 +96,24 @@ More charts are in `docs/charts/`: category Pareto, RFM segments and payment mix
 
 ## Dashboard
 
-The Power BI file is built by hand from the exports using [powerbi/dashboard_spec.md](powerbi/dashboard_spec.md) and the
-measures in [powerbi/dax_measures.md](powerbi/dax_measures.md). Screenshots go in `powerbi/screenshots/`.
+The report is [powerbi/olist_dashboard.pbix](powerbi/olist_dashboard.pbix). It loads the CSVs in `data/exports/`, uses a
+date table, six relationships and 31 DAX measures ([powerbi/dax_measures.md](powerbi/dax_measures.md)), and follows
+[powerbi/dashboard_spec.md](powerbi/dashboard_spec.md) with the differences listed below. Measure results were checked
+against the SQL (for example total revenue 13,494,400.74 and 6.77% late deliveries). Each page name states its insight.
 
 | Page | Screenshot |
 |---|---|
-| 1. Executive summary | ![Executive summary](powerbi/screenshots/01_executive_summary.png) |
-| 2. Revenue and growth | ![Revenue and growth](powerbi/screenshots/02_revenue_growth.png) |
-| 3. Customers and retention | ![Customers and retention](powerbi/screenshots/03_customers_retention.png) |
-| 4. Sellers and products | ![Sellers and products](powerbi/screenshots/04_sellers_products.png) |
-| 5. Delivery and reviews | ![Delivery and reviews](powerbi/screenshots/05_delivery_reviews.png) |
+| 1. Executive summary | ![Executive summary](powerbi/screenshots/01_executive_summary.jpg) |
+| 2. Revenue and growth | ![Revenue and growth](powerbi/screenshots/02_revenue_growth.jpg) |
+| 3. Customers and retention | ![Customers and retention](powerbi/screenshots/03_customers_retention.jpg) |
+| 4. Sellers and products | ![Sellers and products](powerbi/screenshots/04_sellers_products.jpg) |
+| 5. Delivery and reviews | ![Delivery and reviews](powerbi/screenshots/05_delivery_reviews.jpg) |
+
+**Differences from the spec.** The state map is a bar chart, because map visuals are disabled in this Power BI
+installation's security settings. Only page 1 has a slicer (year). The cohort matrix shows numbers without a colour scale,
+the seller scatter plot and the freight-versus-revenue chart are not built, and no alt text or custom theme has been
+applied. Pages 1, 2 and 5 are limited to the full months 2017-01 to 2018-08 (page 1 revenue therefore reads 13.45M against
+13,494,400.74 for all dates); pages 3 and 4 show all-time values.
 
 ## How to reproduce
 
