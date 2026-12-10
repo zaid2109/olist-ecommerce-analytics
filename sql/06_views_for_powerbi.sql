@@ -255,8 +255,9 @@ JOIN latest_state ls ON ls.customer_unique_id = s.customer_unique_id AND ls.rn =
 -- ---------------------------------------------------------------------
 -- vw_cohort_retention
 -- Grain: one row per (acquisition cohort month, months since first order).
--- Cohorts 2017-01 to 2018-08; activity counted up to 2018-08, so later offsets
--- are absent for recent cohorts (no zero-padding).
+-- Cohorts 2017-01 to 2018-08; activity counted up to 2018-08. Months that have not
+-- happened yet are absent (no row); observable months with no returning customers
+-- are explicit zeros.
 -- retention_pct = customers ordering in that month / cohort size at month 0.
 -- ---------------------------------------------------------------------
 CREATE VIEW vw_cohort_retention AS
@@ -287,17 +288,30 @@ counts AS (
     SELECT cohort_month, months_since_first, COUNT(DISTINCT customer_unique_id) AS active_customers
     FROM activity
     GROUP BY cohort_month, months_since_first
+),
+cohorts AS (
+    SELECT cohort_month,
+           CAST(SUBSTR(cohort_month, 1, 4) AS INTEGER) * 12 + CAST(SUBSTR(cohort_month, 6, 2) AS INTEGER) AS cohort_idx,
+           COUNT(*) AS cohort_size
+    FROM first_month
+    WHERE cohort_month BETWEEN '2017-01' AND '2018-08'
+    GROUP BY cohort_month
+),
+offsets AS (
+    SELECT 0 AS m UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4
+    UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9
+    UNION ALL SELECT 10 UNION ALL SELECT 11 UNION ALL SELECT 12 UNION ALL SELECT 13 UNION ALL SELECT 14
+    UNION ALL SELECT 15 UNION ALL SELECT 16 UNION ALL SELECT 17 UNION ALL SELECT 18 UNION ALL SELECT 19
 )
-SELECT cohort_month || '-01'                                         AS cohort_month,
-       months_since_first,
-       MAX(CASE WHEN months_since_first = 0 THEN active_customers END)
-           OVER (PARTITION BY cohort_month)                          AS cohort_size,
-       active_customers,
-       ROUND(100.0 * active_customers /
-             MAX(CASE WHEN months_since_first = 0 THEN active_customers END)
-                 OVER (PARTITION BY cohort_month), 3)                AS retention_pct
-FROM counts
-ORDER BY cohort_month, months_since_first;
+SELECT c.cohort_month || '-01'                                  AS cohort_month,
+       o.m                                                      AS months_since_first,
+       c.cohort_size,
+       COALESCE(n.active_customers, 0)                          AS active_customers,
+       ROUND(100.0 * COALESCE(n.active_customers, 0) / c.cohort_size, 3) AS retention_pct
+FROM cohorts c
+JOIN offsets o ON c.cohort_idx + o.m <= 2018 * 12 + 8
+LEFT JOIN counts n ON n.cohort_month = c.cohort_month AND n.months_since_first = o.m
+ORDER BY c.cohort_month, o.m;
 
 
 -- ---------------------------------------------------------------------

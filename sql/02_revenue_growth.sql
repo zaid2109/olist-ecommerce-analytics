@@ -142,3 +142,26 @@ WHERE o.order_status NOT IN ('canceled', 'unavailable')
   AND p.payment_type <> 'not_defined'
 GROUP BY p.payment_type
 ORDER BY payment_value DESC;
+
+
+-- Q7. Which product categories grew fastest, comparing the first half of 2018 with the first half of 2017?
+-- Same months (Jan to Jun) in both years, so seasonality is held equal.
+-- Only categories with at least 20,000 revenue in H1 2017 are shown, to avoid tiny bases.
+-- Technique: conditional aggregation, ratio of period sums.
+WITH category_half AS (
+    SELECT p.category_en AS category,
+           SUM(CASE WHEN SUBSTR(o.order_purchase_timestamp, 1, 7) BETWEEN '2017-01' AND '2017-06' THEN i.price ELSE 0 END) AS revenue_h1_2017,
+           SUM(CASE WHEN SUBSTR(o.order_purchase_timestamp, 1, 7) BETWEEN '2018-01' AND '2018-06' THEN i.price ELSE 0 END) AS revenue_h1_2018
+    FROM order_items i
+    JOIN orders   o ON o.order_id   = i.order_id
+    JOIN products p ON p.product_id = i.product_id
+    WHERE o.order_status NOT IN ('canceled', 'unavailable')
+    GROUP BY p.category_en
+)
+SELECT category,
+       ROUND(revenue_h1_2017, 2) AS revenue_h1_2017,
+       ROUND(revenue_h1_2018, 2) AS revenue_h1_2018,
+       ROUND(100.0 * (revenue_h1_2018 - revenue_h1_2017) / revenue_h1_2017, 1) AS growth_pct
+FROM category_half
+WHERE revenue_h1_2017 >= 20000
+ORDER BY growth_pct DESC;
