@@ -229,8 +229,11 @@ CALCULATE ( AVERAGE ( Orders[review_score] ), Orders[is_late] = 1 )
 
 ```dax
 Avg Review Score (On Time) =
-CALCULATE ( AVERAGE ( Orders[review_score] ), Orders[is_late] = 0 )
+CALCULATE ( AVERAGE ( Orders[review_score] ), Orders[is_late] == 0 )
 ```
+
+Use `==` here, not `=`. In DAX a blank equals 0 under `=`, so undelivered orders (blank `is_late`) would be
+counted as on time and the score would read 4.21 instead of 4.29. `==` is a strict comparison that excludes blanks.
 
 ```dax
 Avg Delivery Days = AVERAGE ( Orders[delivery_days] )
