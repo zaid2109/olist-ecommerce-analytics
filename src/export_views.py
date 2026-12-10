@@ -42,7 +42,8 @@ def main() -> int:
         con.commit()
 
     for view in VIEWS:
-        df = pd.read_sql_query(f"SELECT * FROM {view}", con)
+        # convert_dtypes keeps integer columns that contain NULLs as integers (no "0.0" in the CSV)
+        df = pd.read_sql_query(f"SELECT * FROM {view}", con).convert_dtypes()
         path = out / f"{view}.csv"
         df.to_csv(path, index=False, encoding="utf-8", lineterminator="\n")
         size_mb = path.stat().st_size / 1_048_576
