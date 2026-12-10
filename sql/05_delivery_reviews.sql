@@ -158,3 +158,51 @@ GROUP BY so.seller_id, s.seller_state
 HAVING COUNT(*) >= 30
 ORDER BY late_delivery_pct DESC, delivered_orders DESC
 LIMIT 15;
+
+
+-- D7. Where are the late orders in absolute numbers (volume), not just as a rate?
+-- A small state with a high late rate can matter less than a big state with a moderate one.
+-- Technique: GROUP BY with share of total via window, ordered by volume.
+WITH delivered AS (
+    SELECT c.customer_state,
+           CASE WHEN JULIANDAY(DATE(o.order_delivered_customer_date)) > JULIANDAY(DATE(o.order_estimated_delivery_date))
+                THEN 1 ELSE 0 END AS is_late
+    FROM orders o
+    JOIN customers c ON c.customer_id = o.customer_id
+    WHERE o.order_status = 'delivered' AND o.order_delivered_customer_date IS NOT NULL
+)
+SELECT customer_state,
+       COUNT(*)                                                          AS delivered_orders,
+       SUM(is_late)                                                      AS late_orders,
+       ROUND(100.0 * SUM(is_late) / COUNT(*), 2)                         AS late_pct,
+       ROUND(100.0 * SUM(is_late) / SUM(SUM(is_late)) OVER (), 2)        AS share_of_all_late_orders_pct
+FROM delivered
+GROUP BY customer_state
+ORDER BY late_orders DESC
+LIMIT 8;
+
+
+-- D8. How much of the lowest-score feedback comes from late orders?
+-- Share of delivered orders that are late versus the share of 1 and 2 star reviews that come from them.
+-- Technique: conditional aggregation over a joined per-order review.
+WITH order_review AS (
+    SELECT order_id, AVG(review_score) AS review_score FROM order_reviews GROUP BY order_id
+),
+delivered AS (
+    SELECT o.order_id,
+           r.review_score,
+           CASE WHEN JULIANDAY(DATE(o.order_delivered_customer_date)) > JULIANDAY(DATE(o.order_estimated_delivery_date))
+                THEN 1 ELSE 0 END AS is_late
+    FROM orders o
+    JOIN order_review r ON r.order_id = o.order_id
+    WHERE o.order_status = 'delivered' AND o.order_delivered_customer_date IS NOT NULL
+)
+SELECT COUNT(*)                                                                         AS reviewed_delivered_orders,
+       SUM(is_late)                                                                     AS late_orders,
+       ROUND(100.0 * SUM(is_late) / COUNT(*), 2)                                        AS late_pct_of_orders,
+       SUM(CASE WHEN review_score <= 2 THEN 1 ELSE 0 END)                               AS low_score_orders,
+       SUM(CASE WHEN review_score <= 2 AND is_late = 1 THEN 1 ELSE 0 END)               AS low_score_and_late,
+       ROUND(100.0 * SUM(CASE WHEN review_score <= 2 AND is_late = 1 THEN 1 ELSE 0 END)
+             / SUM(CASE WHEN review_score <= 2 THEN 1 ELSE 0 END), 2)                   AS late_share_of_low_scores_pct,
+       ROUND(AVG(review_score), 3)                                                      AS avg_score_all_delivered
+FROM delivered;

@@ -270,3 +270,42 @@ SELECT segment,
 FROM rfm_segmented
 GROUP BY segment
 ORDER BY revenue DESC;
+
+
+-- C7. Do repeat customers have a better first-order delivery experience than one-time customers?
+-- Looks at each person's FIRST valid order (delivered orders only) and compares those who later ordered
+-- again with those who never did. Correlation only: it shows whether delivery on order 1 separates the groups.
+-- Technique: ROW_NUMBER to isolate the first order, conditional aggregation.
+WITH person_orders AS (
+    SELECT c.customer_unique_id,
+           o.order_id,
+           o.order_status,
+           o.order_purchase_timestamp,
+           o.order_delivered_customer_date,
+           o.order_estimated_delivery_date
+    FROM orders o
+    JOIN customers c ON c.customer_id = o.customer_id
+    WHERE o.order_status NOT IN ('canceled', 'unavailable')
+      AND EXISTS (SELECT 1 FROM order_items i WHERE i.order_id = o.order_id)
+),
+ranked AS (
+    SELECT *,
+           ROW_NUMBER() OVER (PARTITION BY customer_unique_id ORDER BY order_purchase_timestamp, order_id) AS order_no,
+           COUNT(*)     OVER (PARTITION BY customer_unique_id)                                              AS total_orders
+    FROM person_orders
+),
+order_review AS (
+    SELECT order_id, AVG(review_score) AS review_score FROM order_reviews GROUP BY order_id
+)
+SELECT CASE WHEN r.total_orders > 1 THEN 'repeat customers' ELSE 'one-time customers' END AS customer_type,
+       COUNT(*)                                                                             AS first_orders_delivered,
+       ROUND(100.0 * SUM(CASE WHEN JULIANDAY(DATE(r.order_delivered_customer_date)) > JULIANDAY(DATE(r.order_estimated_delivery_date))
+                              THEN 1 ELSE 0 END) / COUNT(*), 2)                             AS first_order_late_pct,
+       ROUND(AVG(rv.review_score), 3)                                                       AS first_order_avg_review
+FROM ranked r
+LEFT JOIN order_review rv ON rv.order_id = r.order_id
+WHERE r.order_no = 1
+  AND r.order_status = 'delivered'
+  AND r.order_delivered_customer_date IS NOT NULL
+GROUP BY CASE WHEN r.total_orders > 1 THEN 'repeat customers' ELSE 'one-time customers' END
+ORDER BY customer_type;

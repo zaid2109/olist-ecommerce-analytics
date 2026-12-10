@@ -181,3 +181,88 @@ FROM benchmarked
 WHERE revenue_quartile = 1
   AND avg_review_score < overall_avg_score
 ORDER BY score_gap_vs_overall;
+
+
+-- S7. For the high-revenue categories, is a low review score explained by late delivery?
+-- High revenue = top quartile of categories by revenue. Grain: one row per (category, delivered order with a review).
+-- If the on-time score is also low, delivery does not explain the category's rating.
+-- Technique: NTILE, conditional AVG, correlated benchmark.
+WITH order_review AS (
+    SELECT order_id, AVG(review_score) AS review_score FROM order_reviews GROUP BY order_id
+),
+category_orders AS (
+    SELECT p.category_en AS category,
+           i.order_id,
+           SUM(i.price)  AS revenue
+    FROM order_items i
+    JOIN orders   o ON o.order_id   = i.order_id
+    JOIN products p ON p.product_id = i.product_id
+    WHERE o.order_status NOT IN ('canceled', 'unavailable')
+    GROUP BY p.category_en, i.order_id
+),
+top_categories AS (
+    SELECT category
+    FROM (SELECT category, NTILE(4) OVER (ORDER BY SUM(revenue) DESC) AS quartile
+          FROM category_orders GROUP BY category) t
+    WHERE quartile = 1
+),
+delivered AS (
+    SELECT co.category,
+           co.order_id,
+           r.review_score,
+           CASE WHEN JULIANDAY(DATE(o.order_delivered_customer_date)) > JULIANDAY(DATE(o.order_estimated_delivery_date))
+                THEN 1 ELSE 0 END AS is_late
+    FROM category_orders co
+    JOIN orders o        ON o.order_id = co.order_id
+    JOIN order_review r  ON r.order_id = co.order_id
+    WHERE o.order_status = 'delivered' AND o.order_delivered_customer_date IS NOT NULL
+      AND co.category IN (SELECT category FROM top_categories)
+)
+SELECT category,
+       COUNT(*)                                                         AS delivered_reviewed_orders,
+       ROUND(100.0 * SUM(is_late) / COUNT(*), 2)                        AS late_pct,
+       ROUND(AVG(CASE WHEN is_late = 0 THEN review_score END), 3)       AS avg_score_on_time,
+       ROUND(AVG(CASE WHEN is_late = 1 THEN review_score END), 3)       AS avg_score_late,
+       ROUND(AVG(review_score), 3)                                      AS avg_score_all
+FROM delivered
+GROUP BY category
+ORDER BY avg_score_on_time;
+
+
+-- S8. Do the top 10% of sellers (by revenue) deliver better than the rest?
+-- Rates are weighted by order (each seller-order counts once), so big sellers count in proportion to volume.
+-- Technique: NTILE(10), conditional aggregation by group.
+WITH seller_revenue AS (
+    SELECT i.seller_id, SUM(i.price) AS revenue
+    FROM order_items i
+    JOIN orders o ON o.order_id = i.order_id
+    WHERE o.order_status NOT IN ('canceled', 'unavailable')
+    GROUP BY i.seller_id
+),
+seller_group AS (
+    SELECT seller_id,
+           CASE WHEN NTILE(10) OVER (ORDER BY revenue DESC, seller_id) = 1
+                THEN 'top 10% of sellers' ELSE 'other 90% of sellers' END AS seller_group
+    FROM seller_revenue
+),
+order_review AS (
+    SELECT order_id, AVG(review_score) AS review_score FROM order_reviews GROUP BY order_id
+),
+seller_orders AS (
+    SELECT DISTINCT i.seller_id, i.order_id
+    FROM order_items i
+    JOIN orders o ON o.order_id = i.order_id
+    WHERE o.order_status = 'delivered' AND o.order_delivered_customer_date IS NOT NULL
+)
+SELECT g.seller_group,
+       COUNT(DISTINCT g.seller_id)                                      AS sellers,
+       COUNT(*)                                                         AS delivered_seller_orders,
+       ROUND(100.0 * SUM(CASE WHEN JULIANDAY(DATE(o.order_delivered_customer_date)) > JULIANDAY(DATE(o.order_estimated_delivery_date))
+                              THEN 1 ELSE 0 END) / COUNT(*), 2)         AS late_delivery_pct,
+       ROUND(AVG(r.review_score), 3)                                    AS avg_review_score
+FROM seller_orders so
+JOIN seller_group g       ON g.seller_id = so.seller_id
+JOIN orders o             ON o.order_id  = so.order_id
+LEFT JOIN order_review r  ON r.order_id  = so.order_id
+GROUP BY g.seller_group
+ORDER BY g.seller_group DESC;
