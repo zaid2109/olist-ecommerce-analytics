@@ -92,8 +92,15 @@ CALCULATE ( [Total Revenue], DATEADD ( 'Calendar'[Date], -1, MONTH ) )
 ```dax
 Revenue MoM % =
 VAR Prior = [Revenue Prior Month]
-RETURN IF ( NOT ISBLANK ( Prior ), DIVIDE ( [Total Revenue] - Prior, Prior ) )
+RETURN
+    IF (
+        NOT ISBLANK ( Prior ) && MIN ( 'Calendar'[Date] ) >= DATE ( 2017, 2, 1 ),
+        DIVIDE ( [Total Revenue] - Prior, Prior )
+    )
 ```
+
+The date condition keeps the first window month blank, as in the SQL. Without it, January 2017 compares against a
+partial December 2016 and shows a meaningless growth rate.
 
 ```dax
 Revenue Prior Year =
@@ -103,8 +110,14 @@ CALCULATE ( [Total Revenue], SAMEPERIODLASTYEAR ( 'Calendar'[Date] ) )
 ```dax
 Revenue YoY % =
 VAR Prior = [Revenue Prior Year]
-RETURN IF ( NOT ISBLANK ( Prior ), DIVIDE ( [Total Revenue] - Prior, Prior ) )
+RETURN
+    IF (
+        NOT ISBLANK ( Prior ) && MIN ( 'Calendar'[Date] ) >= DATE ( 2018, 1, 1 ),
+        DIVIDE ( [Total Revenue] - Prior, Prior )
+    )
 ```
+
+Year over year starts in 2018-01, the first month with a full comparison month a year earlier inside the window.
 
 ```dax
 Revenue 3M Avg =
